@@ -19,11 +19,11 @@ OBJS = util.o game.o
 #   -lGLU   -> OpenGL Utility Library
 #   -lGL    -> OpenGL (core graphics)
 #   -lX11   -> X Window System (Linux display)
-#   -lfreeimage -> image loading (for ReadImage)
+#   -> image loading (for ReadImage)
 #   -pthread    -> multi-threading support
 LIBS = -L/usr/X11R6/lib -L/sw/lib -L/usr/sww/lib -L/usr/sww/bin \
        -L/usr/sww/pkg/Mesa/lib \
-       -lglut -lGLU -lGL -lX11 -lfreeimage -pthread
+       -lglut -lGLU -lGL -lX11 -pthread
 
 # Name of the final executable
 TARGET = game

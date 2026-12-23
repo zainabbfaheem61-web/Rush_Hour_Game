@@ -1,3 +1,7 @@
+// Name:       YOUR NAME HERE
+// Student ID: YOUR ID HERE
+// Section:    YOUR SECTION HERE
+//
 // ============================================================
 //  game.cpp  –  Rush Hour Game
 //  Department of Computing
@@ -7,16 +11,145 @@
 //    2. make
 //    3. ./game
 //
-//  This is the main file you will edit to build your game.
-//  Read the comments carefully – every section is explained.
+//  Pick up passengers and drop them at the green cell.
+//  You need 100 points in 3 minutes to win.
 // ============================================================
 
 #include "util.h"    // drawing helpers (DrawCircle, DrawSquare, etc.)
 #include <iostream>  // for cout / cin
+#include <fstream>   // for reading and writing files
 #include <string>    // for string
 #include <cmath>     // for cos, sin, sqrt, etc.
+#include <cstdlib>   // for rand
 
 using namespace std;
+
+
+// ----- constants and structs -----
+
+// sizes (in pixels)
+const int WINDOW_WIDTH  = 900;
+const int WINDOW_HEIGHT = 680;
+const int BOARD_SIZE = 20;      // 20 rows and 20 columns
+const int CELL    = 32;         // size of one cell
+const int BOARD_X = 10;         // bottom left corner of the board
+const int BOARD_Y = 20;
+const int PANEL_X = 670;        // where the text on the right starts
+
+// what can be in a cell
+const int ROAD     = 0;
+const int BUILDING = 1;
+const int TREE     = 2;
+const int BOX      = 3;
+
+// directions
+// ROW_CHANGE and COL_CHANGE are how much row/col changes when we move
+// one cell that way. Row 0 is at the top so going up is -1.
+const int NO_DIRECTION = -1;
+const int UP    = 0;
+const int DOWN  = 1;
+const int LEFT  = 2;
+const int RIGHT = 3;
+const int ROW_CHANGE[4] = { -1, 1, 0, 0 };
+const int COL_CHANGE[4] = { 0, 0, -1, 1 };
+
+// rules of the game
+const int GAME_SECONDS    = 180;
+const int WINNING_SCORE   = 100;
+const int MIN_PASSENGERS  = 3;
+const int MAX_PASSENGERS  = 5;
+const int STARTING_CARS   = 4;
+const int TREE_COUNT      = 5;
+const int BOX_COUNT       = 5;
+
+// speeds (pixels moved every tick)
+const int   TICK_MS       = 20;     // timer runs every 20 ms
+const float YELLOW_SPEED  = 3.4;
+const float RED_SPEED     = 2.7;
+const float CAR_SPEED     = 1.2;
+const float CAR_SPEED_UP  = 0.2;    // added after every 2 drops
+
+// for the leaderboard
+const int    HIGH_SCORE_COUNT = 5;
+const string HIGH_SCORE_FILE  = "highscores.txt";
+const int    MAX_NAME_LENGTH  = 12;
+
+// which screen is showing
+const int MENU        = 0;
+const int LEADERBOARD = 1;
+const int CHOOSE_TAXI = 2;
+const int ENTER_NAME  = 3;
+const int PLAYING     = 4;
+const int GAME_OVER   = 5;
+
+// our own colors (r, g, b), the rest are in util.h
+float roadColor[3]        = { 0.27, 0.28, 0.31 };
+float roadLineColor[3]    = { 0.34, 0.35, 0.38 };
+float backgroundColor[3]  = { 0.08, 0.09, 0.14 };
+float destinationColor[3] = { 0.10, 0.85, 0.25 };
+float treeColor[3]        = { 0.13, 0.42, 0.20 };
+float windowColor[3]      = { 1.00, 0.88, 0.45 };
+float glassColor[3]       = { 0.75, 0.90, 1.00 };
+float taxiYellow[3]       = { 1.00, 0.80, 0.05 };
+float taxiRed[3]          = { 0.88, 0.12, 0.12 };
+
+// other cars can't be red or yellow
+const int CAR_COLOR_COUNT = 5;
+float carColors[CAR_COLOR_COUNT][3] = {
+    { 0.25, 0.50, 0.95 },   // blue
+    { 0.20, 0.75, 0.70 },   // teal
+    { 0.65, 0.40, 0.85 },   // purple
+    { 0.90, 0.90, 0.92 },   // white
+    { 0.55, 0.80, 0.35 }    // light green
+};
+
+const int BUILDING_COLOR_COUNT = 4;
+float buildingColors[BUILDING_COLOR_COUNT][3] = {
+    { 0.62, 0.33, 0.32 },
+    { 0.33, 0.45, 0.70 },
+    { 0.66, 0.50, 0.30 },
+    { 0.28, 0.55, 0.54 }
+};
+
+// the map, # is a building and . is road
+const string MAP[BOARD_SIZE] = {
+    "....................",
+    "....................",
+    "..###....###########",
+    ".......#............",
+    ".......#....#.....#.",
+    ".......#....#.....#.",
+    "..##.###....####..#.",
+    "...#.....#..#.....#.",
+    "...#........#.....#.",
+    ".........#..#.......",
+    ".......###..........",
+    ".....#..............",
+    ".....#.....#........",
+    "..##.#.....#..######",
+    "..##.#.#####..#.....",
+    "..##.#........#.....",
+    ".....#........#.....",
+    ".....#...#..........",
+    ".........#.......##.",
+    ".........#.........."
+};
+
+// used for the taxi and the other cars
+// row, col = the cell it is going to
+// x, y = where it is right now in pixels
+struct Vehicle {
+    int row, col;
+    float x, y;
+    int direction;
+    float* color;
+    bool isTouchingTaxi;    // so one crash is not counted again and again
+    bool taxiIsBehind;      // for checking overtakes
+};
+
+struct Passenger {
+    int row, col;
+};
 
 
 // ============================================================
@@ -30,13 +163,98 @@ using namespace std;
 int carX = 400;
 int carY = 400;
 
-// The player's score (increases as the game progresses).
-int score = 0;
-
 // Controls which direction the demo car is moving.
 // true  -> moving left
 // false -> moving right
 bool movingLeft = true;
+
+
+// dynamic arrays, made when a game starts and deleted when it ends
+int** board = NULL;             // board[row][col]
+Vehicle* cars = NULL;           // one more car after every 2 drops
+Passenger* passengers = NULL;   // people waiting
+int carCount = 0;
+int passengerCount = 0;
+
+// taxi
+Vehicle taxi;
+bool taxiIsRed = false;
+float taxiSpeed = 0;
+float carSpeed = 0;
+int wantedDirection = NO_DIRECTION;     // arrow key that was pressed
+bool arrowKeyIsDown = false;            // still holding it?
+bool arrowKeyWasUsed = false;           // did the taxi move for this key press yet?
+
+// passenger sitting in the taxi
+bool hasPassenger = false;
+int destinationRow = 0;
+int destinationCol = 0;
+
+// current game
+int screen = MENU;
+string playerName = "";
+int score = 0;
+int dropCount = 0;
+int startTime = 0;              // in milliseconds
+int secondsLeft = 0;
+string message = "";            // shown on the right side
+
+// top 5 scores
+int highScores[HIGH_SCORE_COUNT];
+string highScoreNames[HIGH_SCORE_COUNT];
+
+
+// ----- small helper functions -----
+
+// random number from low to high (both included)
+int randomBetween(int low, int high) {
+    return low + rand() % (high - low + 1);
+}
+
+// change col/row into pixels
+// y is flipped because in OpenGL y = 0 is at the bottom
+float columnToX(int col) {
+    return BOARD_X + col * CELL;
+}
+
+float rowToY(int row) {
+    return BOARD_Y + (BOARD_SIZE - 1 - row) * CELL;
+}
+
+bool isInsideBoard(int row, int col) {
+    return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE;
+}
+
+// road with no building, tree or box on it
+bool isRoad(int row, int col) {
+    return isInsideBoard(row, col) && board[row][col] == ROAD;
+}
+
+// gives the index of the passenger in this cell, -1 if nobody is there
+int findPassengerAt(int row, int col) {
+    for (int i = 0; i < passengerCount; i++) {
+        if (passengers[i].row == row && passengers[i].col == col) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int oppositeDirection(int direction) {
+    if (direction == UP)   return DOWN;
+    if (direction == DOWN) return UP;
+    if (direction == LEFT) return RIGHT;
+    return LEFT;
+}
+
+void changeScore(int points, string reason) {
+    score += points;
+    if (points > 0) {
+        message = "+" + Num2Str(points) + "  " + reason;
+    } else {
+        message = Num2Str(points) + "  " + reason;
+    }
+}
 
 
 // ============================================================

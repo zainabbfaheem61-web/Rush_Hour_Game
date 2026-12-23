@@ -1,0 +1,7 @@
+# Files made on each laptop, not part of the source code
+game
+*.o
+.built
+build-log.txt
+setup-log.txt
+highscores.txt
