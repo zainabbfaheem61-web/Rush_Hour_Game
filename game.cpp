@@ -1,6 +1,6 @@
-// Name:       YOUR NAME HERE
-// Student ID: YOUR ID HERE
-// Section:    YOUR SECTION HERE
+// Name:       ZAINAB FAHEEM
+// Student ID: 260201017
+// Section:    B
 //
 // ============================================================
 //  game.cpp  –  Rush Hour Game

@@ -20,6 +20,6 @@ Pick up passengers, drop them at the green cell, and score 100 points in 3 minut
 
 ## About this project
 
-- Members: NAME 1 (ID), NAME 2 (ID)
+- Members: ZAINAB FAHEEM (260201017), SAHAR NAZ (260201091)
 - The code was written with the help of AI (Claude). It was then divided between the members, who each studied and uploaded their own parts.
 - `game.cpp` is built on the starter `game.cpp` given with the project. `util.h`, `util.cpp` and `CImg.h` are the starter files, unchanged.
