@@ -1,6 +1,6 @@
-// Name:       YOUR NAME HERE
-// Student ID: YOUR ID HERE
-// Section:    YOUR SECTION HERE
+// Name:       SAHAR NAZ
+// Student ID: 260201091
+// Section:    B
 //
 // ============================================================
 //  game.cpp  –  Rush Hour Game
@@ -253,6 +253,126 @@ void changeScore(int points, string reason) {
         message = "+" + Num2Str(points) + "  " + reason;
     } else {
         message = Num2Str(points) + "  " + reason;
+    }
+}
+
+
+// ----- high scores (file handling) -----
+// each line in highscores.txt is: score name
+
+void loadHighScores() {
+    // clear the list first, empty name = empty place
+    for (int i = 0; i < HIGH_SCORE_COUNT; i++) {
+        highScores[i] = 0;
+        highScoreNames[i] = "";
+    }
+
+    // first time there is no file, so the list just stays empty
+    ifstream file(HIGH_SCORE_FILE.c_str());
+    int fileScore;
+    int count = 0;
+    while (count < HIGH_SCORE_COUNT && file >> fileScore) {
+        file.ignore();      // skip the space before the name
+        highScores[count] = fileScore;
+        getline(file, highScoreNames[count]);
+        count++;
+    }
+    file.close();
+}
+
+void saveHighScores() {
+    ofstream file(HIGH_SCORE_FILE.c_str());
+    if (!file) {
+        cout << "Could not write " << HIGH_SCORE_FILE << endl;
+        return;
+    }
+    for (int i = 0; i < HIGH_SCORE_COUNT; i++) {
+        if (highScoreNames[i] != "") {
+            file << highScores[i] << " " << highScoreNames[i] << endl;
+        }
+    }
+    file.close();
+}
+
+// puts the score in the top 5 if it is high enough
+void addHighScore(string name, int newScore) {
+    if (newScore <= 0) {
+        return;
+    }
+
+    // find where the new score should go
+    int place = 0;
+    while (place < HIGH_SCORE_COUNT && highScoreNames[place] != "" && highScores[place] >= newScore) {
+        place++;
+    }
+    if (place == HIGH_SCORE_COUNT) {
+        return;     // not in the top 5
+    }
+
+    // shift the lower scores down by one
+    for (int i = HIGH_SCORE_COUNT - 1; i > place; i--) {
+        highScores[i] = highScores[i - 1];
+        highScoreNames[i] = highScoreNames[i - 1];
+    }
+    highScores[place] = newScore;
+    highScoreNames[place] = name;
+    saveHighScores();
+}
+
+
+// ----- moving the taxi and the cars -----
+
+// moves value closer to target but never past it
+void moveTowards(float* value, float target, float step) {
+    if (*value < target) {
+        *value = min(*value + step, target);
+    } else {
+        *value = max(*value - step, target);
+    }
+}
+
+void moveVehicle(Vehicle* vehicle, float speed) {
+    moveTowards(&vehicle->x, columnToX(vehicle->col), speed);
+    moveTowards(&vehicle->y, rowToY(vehicle->row), speed);
+}
+
+bool hasReachedCell(Vehicle* vehicle) {
+    return vehicle->x == columnToX(vehicle->col) && vehicle->y == rowToY(vehicle->row);
+}
+
+// moves the taxi to the next cell when an arrow key is pressed
+void steerTaxi() {
+    if (wantedDirection == NO_DIRECTION) {
+        return;
+    }
+    arrowKeyWasUsed = true;
+    taxi.direction = wantedDirection;
+    int newRow = taxi.row + ROW_CHANGE[wantedDirection];
+    int newCol = taxi.col + COL_CHANGE[wantedDirection];
+    bool didCrash = false;
+
+    if (isRoad(newRow, newCol)) {
+        if (findPassengerAt(newRow, newCol) != -1) {
+            changeScore(-5, "Hit a person!");
+            didCrash = true;
+        } else {
+            taxi.row = newRow;
+            taxi.col = newCol;
+        }
+    } else if (isInsideBoard(newRow, newCol) && board[newRow][newCol] != BUILDING) {
+        // must be a tree or a box
+        if (taxiIsRed) {
+            changeScore(-2, "Hit an obstacle!");
+        } else {
+            changeScore(-4, "Hit an obstacle!");
+        }
+        didCrash = true;
+    }
+
+    // after a crash the key has to be pressed again,
+    // otherwise points get cut on every tick
+    if (didCrash || !arrowKeyIsDown) {
+        wantedDirection = NO_DIRECTION;
     }
 }
 
