@@ -1,5 +1,5 @@
-// Name:       ZAINAB FAHEEM
-// Student ID: 260201017
+// Name:       SAHAR NAZ
+// Student ID: 260201091
 // Section:    B
 //
 // ============================================================
@@ -562,6 +562,111 @@ void steerCar(Vehicle* car) {
     }
     car->row += ROW_CHANGE[car->direction];
     car->col += COL_CHANGE[car->direction];
+}
+
+void checkCrash(Vehicle* car) {
+    // 0.7 so that it only counts when they really touch
+    bool isTouching = fabs(car->x - taxi.x) < CELL * 0.7 && fabs(car->y - taxi.y) < CELL * 0.7;
+
+    // cut points only once for each crash
+    if (isTouching && !car->isTouchingTaxi) {
+        if (taxiIsRed) {
+            changeScore(-3, "Hit a car!");
+        } else {
+            changeScore(-2, "Hit a car!");
+        }
+    }
+    car->isTouchingTaxi = isTouching;
+}
+
+// overtake = both going the same way in lanes next to each other
+// and the taxi goes from behind the car to in front of it
+void checkOvertake(Vehicle* car) {
+    float ahead;        // how far the taxi is in front, negative means behind
+    float sideways;     // gap between the two lanes
+    if (car->direction == LEFT || car->direction == RIGHT) {
+        ahead = taxi.x - car->x;
+        sideways = fabs(taxi.y - car->y);
+    } else {
+        ahead = taxi.y - car->y;
+        sideways = fabs(taxi.x - car->x);
+    }
+    if (car->direction == LEFT || car->direction == DOWN) {
+        ahead = -ahead;
+    }
+
+    if (taxi.direction != car->direction || sideways > CELL * 1.5 || car->isTouchingTaxi) {
+        car->taxiIsBehind = false;
+    } else if (ahead < 0) {
+        car->taxiIsBehind = true;
+    } else if (car->taxiIsBehind && ahead > CELL / 2) {
+        changeScore(1, "Overtook a car!");
+        car->taxiIsBehind = false;
+    }
+}
+
+
+// ----- picking up and dropping passengers -----
+
+// checks the 4 cells around the taxi for a passenger, -1 if none
+int findPassengerNextToTaxi() {
+    for (int d = UP; d <= RIGHT; d++) {
+        int index = findPassengerAt(taxi.row + ROW_CHANGE[d], taxi.col + COL_CHANGE[d]);
+        if (index != -1) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+void pickUpPassenger(int index) {
+    int pickupRow = passengers[index].row;
+    int pickupCol = passengers[index].col;
+
+    // remove this passenger by putting the last one in their place
+    passengers[index] = passengers[passengerCount - 1];
+    passengerCount--;
+
+    // destination can't be the same as the pickup place
+    do {
+        findFreeCell(&destinationRow, &destinationCol);
+    } while (destinationRow == pickupRow && destinationCol == pickupCol);
+    hasPassenger = true;
+    message = "Drive to the green cell!";
+
+    if (passengerCount < MIN_PASSENGERS) {
+        addPassenger();
+    }
+}
+
+void dropPassenger() {
+    hasPassenger = false;
+    dropCount++;
+    changeScore(10, "Passenger dropped!");
+    addPassenger();
+
+    // after every 2 drops add a car and make the cars faster
+    if (dropCount % 2 == 0) {
+        addCar();
+        carSpeed += CAR_SPEED_UP;
+    }
+}
+
+void handleSpacebar() {
+    if (hasPassenger) {
+        if (taxi.row == destinationRow && taxi.col == destinationCol) {
+            dropPassenger();
+        } else {
+            message = "Go to the green cell first.";
+        }
+    } else {
+        int index = findPassengerNextToTaxi();
+        if (index != -1) {
+            pickUpPassenger(index);
+        } else {
+            message = "No passenger next to you.";
+        }
+    }
 }
 
 
