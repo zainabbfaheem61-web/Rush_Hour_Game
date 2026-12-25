@@ -1,6 +1,12 @@
+<<<<<<< Updated upstream
 // Name:       SAHAR NAZ
 // Student ID: 260201091
 // Section:    B
+=======
+// Name:       ZAINAB FAHEEM
+// Student ID: 260201017
+// Section:    b
+>>>>>>> Stashed changes
 //
 // ============================================================
 //  game.cpp  –  Rush Hour Game
