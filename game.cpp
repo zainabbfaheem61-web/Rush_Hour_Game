@@ -257,6 +257,314 @@ void changeScore(int points, string reason) {
 }
 
 
+// ----- high scores (file handling) -----
+// each line in highscores.txt is: score name
+
+void loadHighScores() {
+    // clear the list first, empty name = empty place
+    for (int i = 0; i < HIGH_SCORE_COUNT; i++) {
+        highScores[i] = 0;
+        highScoreNames[i] = "";
+    }
+
+    // first time there is no file, so the list just stays empty
+    ifstream file(HIGH_SCORE_FILE.c_str());
+    int fileScore;
+    int count = 0;
+    while (count < HIGH_SCORE_COUNT && file >> fileScore) {
+        file.ignore();      // skip the space before the name
+        highScores[count] = fileScore;
+        getline(file, highScoreNames[count]);
+        count++;
+    }
+    file.close();
+}
+
+void saveHighScores() {
+    ofstream file(HIGH_SCORE_FILE.c_str());
+    if (!file) {
+        cout << "Could not write " << HIGH_SCORE_FILE << endl;
+        return;
+    }
+    for (int i = 0; i < HIGH_SCORE_COUNT; i++) {
+        if (highScoreNames[i] != "") {
+            file << highScores[i] << " " << highScoreNames[i] << endl;
+        }
+    }
+    file.close();
+}
+
+// puts the score in the top 5 if it is high enough
+void addHighScore(string name, int newScore) {
+    if (newScore <= 0) {
+        return;
+    }
+
+    // find where the new score should go
+    int place = 0;
+    while (place < HIGH_SCORE_COUNT && highScoreNames[place] != "" && highScores[place] >= newScore) {
+        place++;
+    }
+    if (place == HIGH_SCORE_COUNT) {
+        return;     // not in the top 5
+    }
+
+    // shift the lower scores down by one
+    for (int i = HIGH_SCORE_COUNT - 1; i > place; i--) {
+        highScores[i] = highScores[i - 1];
+        highScoreNames[i] = highScoreNames[i - 1];
+    }
+    highScores[place] = newScore;
+    highScoreNames[place] = name;
+    saveHighScores();
+}
+
+
+// ----- creating the board, passengers and cars -----
+
+// checks this cell and the 8 cells around it are all road
+bool hasRoadAround(int row, int col) {
+    for (int r = row - 1; r <= row + 1; r++) {
+        for (int c = col - 1; c <= col + 1; c++) {
+            if (!isRoad(r, c)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// puts trees or boxes on random cells
+// only where there is road all around, so they never block the way
+void placeObstacles(int type, int count) {
+    int placed = 0;
+    int tries = 0;      // so the loop can't run forever
+    while (placed < count && tries < 5000) {
+        int row = randomBetween(0, BOARD_SIZE - 1);
+        int col = randomBetween(0, BOARD_SIZE - 1);
+        if (hasRoadAround(row, col)) {
+            board[row][col] = type;
+            placed++;
+        }
+        tries++;
+    }
+}
+
+void createBoard() {
+    // 2D dynamic array, one pointer for each row
+    board = new int*[BOARD_SIZE];
+    for (int row = 0; row < BOARD_SIZE; row++) {
+        board[row] = new int[BOARD_SIZE];
+        for (int col = 0; col < BOARD_SIZE; col++) {
+            if (MAP[row][col] == '#') {
+                board[row][col] = BUILDING;
+            } else {
+                board[row][col] = ROAD;
+            }
+        }
+    }
+    placeObstacles(TREE, TREE_COUNT);
+    placeObstacles(BOX, BOX_COUNT);
+}
+
+// true if the cell is completely empty
+bool isCellFree(int row, int col) {
+    if (!isRoad(row, col) || findPassengerAt(row, col) != -1) {
+        return false;
+    }
+    if (taxi.row == row && taxi.col == col) {
+        return false;
+    }
+    if (hasPassenger && destinationRow == row && destinationCol == col) {
+        return false;
+    }
+    // cars can be between two cells so we check pixels
+    for (int i = 0; i < carCount; i++) {
+        if (fabs(cars[i].x - columnToX(col)) < CELL && fabs(cars[i].y - rowToY(row)) < CELL) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// finds a random empty cell and puts it in row and col using pointers
+void findFreeCell(int* row, int* col) {
+    do {
+        *row = randomBetween(0, BOARD_SIZE - 1);
+        *col = randomBetween(0, BOARD_SIZE - 1);
+    } while (!isCellFree(*row, *col));
+}
+
+void addPassenger() {
+    if (passengerCount < MAX_PASSENGERS) {
+        int row, col;
+        findFreeCell(&row, &col);
+        passengers[passengerCount].row = row;
+        passengers[passengerCount].col = col;
+        passengerCount++;
+    }
+}
+
+// puts a vehicle exactly on a cell
+void placeVehicle(Vehicle* vehicle, int row, int col) {
+    vehicle->row = row;
+    vehicle->col = col;
+    vehicle->x = columnToX(col);
+    vehicle->y = rowToY(row);
+    vehicle->direction = RIGHT;
+    vehicle->isTouchingTaxi = false;
+    vehicle->taxiIsBehind = false;
+}
+
+// adds one car
+// the array can't grow, so make a bigger one, copy the cars and delete the old one
+void addCar() {
+    // don't put it too close to the taxi
+    int row, col;
+    do {
+        findFreeCell(&row, &col);
+    } while (abs(row - taxi.row) + abs(col - taxi.col) < 6);
+
+    Vehicle* biggerArray = new Vehicle[carCount + 1];
+    for (int i = 0; i < carCount; i++) {
+        biggerArray[i] = cars[i];
+    }
+    delete[] cars;
+    cars = biggerArray;
+
+    placeVehicle(&cars[carCount], row, col);
+    cars[carCount].direction = randomBetween(UP, RIGHT);
+    cars[carCount].color = carColors[carCount % CAR_COLOR_COUNT];
+    carCount++;
+}
+
+
+// ----- moving the taxi and the cars -----
+
+// moves value closer to target but never past it
+void moveTowards(float* value, float target, float step) {
+    if (*value < target) {
+        *value = min(*value + step, target);
+    } else {
+        *value = max(*value - step, target);
+    }
+}
+
+void moveVehicle(Vehicle* vehicle, float speed) {
+    moveTowards(&vehicle->x, columnToX(vehicle->col), speed);
+    moveTowards(&vehicle->y, rowToY(vehicle->row), speed);
+}
+
+bool hasReachedCell(Vehicle* vehicle) {
+    return vehicle->x == columnToX(vehicle->col) && vehicle->y == rowToY(vehicle->row);
+}
+
+// moves the taxi to the next cell when an arrow key is pressed
+void steerTaxi() {
+    if (wantedDirection == NO_DIRECTION) {
+        return;
+    }
+    arrowKeyWasUsed = true;
+    taxi.direction = wantedDirection;
+    int newRow = taxi.row + ROW_CHANGE[wantedDirection];
+    int newCol = taxi.col + COL_CHANGE[wantedDirection];
+    bool didCrash = false;
+
+    if (isRoad(newRow, newCol)) {
+        if (findPassengerAt(newRow, newCol) != -1) {
+            changeScore(-5, "Hit a person!");
+            didCrash = true;
+        } else {
+            taxi.row = newRow;
+            taxi.col = newCol;
+        }
+    } else if (isInsideBoard(newRow, newCol) && board[newRow][newCol] != BUILDING) {
+        // must be a tree or a box
+        if (taxiIsRed) {
+            changeScore(-2, "Hit an obstacle!");
+        } else {
+            changeScore(-4, "Hit an obstacle!");
+        }
+        didCrash = true;
+    }
+
+    // after a crash the key has to be pressed again,
+    // otherwise points get cut on every tick
+    if (didCrash || !arrowKeyIsDown) {
+        wantedDirection = NO_DIRECTION;
+    }
+}
+
+// is there a car in this cell or going to it
+bool hasCarAt(int row, int col) {
+    for (int i = 0; i < carCount; i++) {
+        if (cars[i].row == row && cars[i].col == col) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// is the taxi going to this cell or still leaving it
+bool hasTaxiAt(int row, int col) {
+    if (taxi.row == row && taxi.col == col) {
+        return true;
+    }
+    return fabs(taxi.x - columnToX(col)) < CELL && fabs(taxi.y - rowToY(row)) < CELL;
+}
+
+// saves the directions a car can go in options[] and returns how many
+int findOptions(Vehicle* car, bool avoidCars, bool avoidPeople, int* options) {
+    int count = 0;
+    for (int d = UP; d <= RIGHT; d++) {
+        int row = car->row + ROW_CHANGE[d];
+        int col = car->col + COL_CHANGE[d];
+        bool isBlocked = !isRoad(row, col);
+        if (avoidCars && (hasCarAt(row, col) || hasTaxiAt(row, col))) {
+            isBlocked = true;
+        }
+        if (avoidPeople && findPassengerAt(row, col) != -1) {
+            isBlocked = true;
+        }
+        if (!isBlocked) {
+            options[count] = d;
+            count++;
+        }
+    }
+    return count;
+}
+
+// picks the next cell for a car
+void steerCar(Vehicle* car) {
+    int options[4];
+    int count = findOptions(car, true, true, options);
+
+    // cars are not allowed to stop, so if a car is stuck let it
+    // go past other cars, and past people only if nothing else works
+    if (count == 0) count = findOptions(car, false, true, options);
+    if (count == 0) count = findOptions(car, false, false, options);
+
+    bool canGoStraight = false;
+    for (int i = 0; i < count; i++) {
+        if (options[i] == car->direction) {
+            canGoStraight = true;
+        }
+    }
+
+    // mostly go straight, turn sometimes
+    if (!canGoStraight || randomBetween(1, 100) > 80) {
+        int back = oppositeDirection(car->direction);
+        int choice;
+        do {
+            choice = options[randomBetween(0, count - 1)];
+        } while (choice == back && count > 1);      // turn back only if there is no other way
+        car->direction = choice;
+    }
+    car->row += ROW_CHANGE[car->direction];
+    car->col += COL_CHANGE[car->direction];
+}
+
+
 // ============================================================
 //  SetCanvasSize
 //
