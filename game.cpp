@@ -1,12 +1,6 @@
-<<<<<<< Updated upstream
-// Name:       SAHAR NAZ
-// Student ID: 260201091
-// Section:    B
-=======
 // Name:       ZAINAB FAHEEM
 // Student ID: 260201017
-// Section:    b
->>>>>>> Stashed changes
+// Section:    B
 //
 // ============================================================
 //  game.cpp  –  Rush Hour Game
@@ -676,6 +670,196 @@ void handleSpacebar() {
 }
 
 
+// ----- drawing -----
+
+void drawText(float x, float y, string text, float* color) {
+    glColor3fv(color);      // color has to be set before the position
+    glRasterPos2f(x, y);
+    for (int i = 0; i < (int)text.length(); i++) {
+        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, text[i]);
+    }
+}
+
+// text in the middle of the window
+void drawCenteredText(float y, string text, float* color) {
+    int width = 0;
+    for (int i = 0; i < (int)text.length(); i++) {
+        width += glutBitmapWidth(GLUT_BITMAP_HELVETICA_18, text[i]);
+    }
+    drawText((WINDOW_WIDTH - width) / 2, y, text, color);
+}
+
+// big heading in the middle
+// this font is very big so we make it smaller with glScalef
+void drawTitle(float y, string text, float* color) {
+    const float SCALE = 0.5;
+    int width = 0;
+    for (int i = 0; i < (int)text.length(); i++) {
+        width += glutStrokeWidth(GLUT_STROKE_ROMAN, text[i]);
+    }
+
+    glColor3fv(color);
+    glLineWidth(6);
+    glPushMatrix();
+    glTranslatef((WINDOW_WIDTH - width * SCALE) / 2, y, 0);
+    glScalef(SCALE, SCALE, 1);
+    for (int i = 0; i < (int)text.length(); i++) {
+        glutStrokeCharacter(GLUT_STROKE_ROMAN, text[i]);
+    }
+    glPopMatrix();
+}
+
+// x, y is the bottom left corner
+// everything is multiplied by size so we can use it for big and small cars
+void drawCar(float x, float y, float size, float* color, bool isTaxi) {
+    // body and roof
+    DrawRectangle(x + size * 0.06, y + size * 0.22, size * 0.90, size * 0.32, color);
+    DrawRectangle(x + size * 0.24, y + size * 0.50, size * 0.54, size * 0.28, color);
+
+    // windows
+    DrawRectangle(x + size * 0.30, y + size * 0.53, size * 0.20, size * 0.19, glassColor);
+    DrawRectangle(x + size * 0.55, y + size * 0.53, size * 0.20, size * 0.19, glassColor);
+
+    // wheels
+    DrawCircle(x + size * 0.27, y + size * 0.22, size * 0.13, colors[BLACK]);
+    DrawCircle(x + size * 0.75, y + size * 0.22, size * 0.13, colors[BLACK]);
+    DrawCircle(x + size * 0.27, y + size * 0.22, size * 0.06, colors[SILVER]);
+    DrawCircle(x + size * 0.75, y + size * 0.22, size * 0.06, colors[SILVER]);
+
+    // taxi sign on the roof and the black and white stripe
+    if (isTaxi) {
+        DrawRectangle(x + size * 0.38, y + size * 0.78, size * 0.28, size * 0.16, colors[WHITE]);
+        for (int i = 0; i < 6; i++) {
+            float* squareColor = colors[WHITE];
+            if (i % 2 == 0) {
+                squareColor = colors[BLACK];
+            }
+            DrawRectangle(x + size * (0.12 + i * 0.13), y + size * 0.38, size * 0.13, size * 0.10, squareColor);
+        }
+    }
+}
+
+// stick figure
+void drawPassenger(float x, float y) {
+    float middle = x + CELL / 2;
+    DrawCircle(middle, y + 25, 5, colors[BISQUE]);                      // head
+    DrawLine(middle, y + 20, middle, y + 10, 3, colors[WHITE]);         // body
+    DrawLine(middle - 7, y + 17, middle + 7, y + 17, 3, colors[WHITE]); // arms
+    DrawLine(middle, y + 10, middle - 6, y + 2, 3, colors[WHITE]);      // legs
+    DrawLine(middle, y + 10, middle + 6, y + 2, 3, colors[WHITE]);
+}
+
+void drawTree(float x, float y) {
+    DrawRectangle(x + 13, y + 2, 7, 12, colors[SADDLE_BROWN]);
+    DrawCircle(x + 10, y + 16, 7, treeColor);
+    DrawCircle(x + 22, y + 16, 7, treeColor);
+    DrawCircle(x + 16, y + 23, 8, treeColor);
+}
+
+void drawBox(float x, float y) {
+    DrawRectangle(x + 5, y + 4, 23, 23, colors[PERU]);
+    DrawRectangle(x + 14, y + 4, 5, 23, colors[BURLY_WOOD]);
+    DrawLine(x + 5, y + 20, x + 27, y + 20, 2, colors[SADDLE_BROWN]);
+}
+
+// building with 4 small windows
+// row and col decide the color and which lights are on
+void drawBuilding(int row, int col) {
+    float x = columnToX(col);
+    float y = rowToY(row);
+    // +1 because DrawRectangle leaves a small gap
+    DrawRectangle(x, y, CELL + 1, CELL + 1, buildingColors[(row / 3 + col / 4) % BUILDING_COLOR_COUNT]);
+    for (int i = 0; i < 4; i++) {
+        float* color = windowColor;
+        if ((row * 3 + col * 5 + i) % 3 == 0) {
+            color = colors[BLACK];      // light off
+        }
+        DrawRectangle(x + 6 + (i % 2) * 13, y + 6 + (i / 2) * 13, 8, 8, color);
+    }
+}
+
+void drawBoard() {
+    DrawRectangle(BOARD_X, BOARD_Y, BOARD_SIZE * CELL + 1, BOARD_SIZE * CELL + 1, roadColor);
+    for (int i = 0; i <= BOARD_SIZE; i++) {
+        int distance = i * CELL;
+        DrawLine(BOARD_X + distance, BOARD_Y, BOARD_X + distance, BOARD_Y + BOARD_SIZE * CELL, 1, roadLineColor);
+        DrawLine(BOARD_X, BOARD_Y + distance, BOARD_X + BOARD_SIZE * CELL, BOARD_Y + distance, 1, roadLineColor);
+    }
+
+    if (hasPassenger) {
+        float x = columnToX(destinationCol);
+        float y = rowToY(destinationRow);
+        DrawRectangle(x, y, CELL + 1, CELL + 1, destinationColor);
+        DrawLine(x + 10, y + 5, x + 10, y + 27, 2, colors[WHITE]);      // flag
+        DrawTriangle(x + 10, y + 27, x + 10, y + 16, x + 24, y + 21, colors[WHITE]);
+    }
+
+    for (int row = 0; row < BOARD_SIZE; row++) {
+        for (int col = 0; col < BOARD_SIZE; col++) {
+            if (board[row][col] == BUILDING) {
+                drawBuilding(row, col);
+            } else if (board[row][col] == TREE) {
+                drawTree(columnToX(col), rowToY(row));
+            } else if (board[row][col] == BOX) {
+                drawBox(columnToX(col), rowToY(row));
+            }
+        }
+    }
+}
+
+// info on the right side
+void drawPanel() {
+    drawText(PANEL_X, 635, "RUSH HOUR", taxiYellow);
+    drawText(PANEL_X, 600, "Driver: " + playerName, colors[WHITE]);
+
+    // time like 2:05
+    string seconds = Num2Str(secondsLeft % 60);
+    if (secondsLeft % 60 < 10) {
+        seconds = "0" + seconds;
+    }
+    float* timeColor = colors[WHITE];
+    if (secondsLeft <= 20) {
+        timeColor = colors[TOMATO];
+    }
+    drawText(PANEL_X, 560, "Time left: " + Num2Str(secondsLeft / 60) + ":" + seconds, timeColor);
+    drawText(PANEL_X, 530, "Score: " + Num2Str(score) + " / " + Num2Str(WINNING_SCORE), colors[WHITE]);
+
+    // score bar, full at 100 points
+    int barWidth = 200 * score / WINNING_SCORE;
+    barWidth = max(0, min(200, barWidth));
+    DrawRectangle(PANEL_X, 505, 200, 14, roadColor);
+    if (barWidth > 0) {
+        DrawRectangle(PANEL_X, 505, barWidth, 14, destinationColor);
+    }
+
+    drawText(PANEL_X, 470, "Drop-offs: " + Num2Str(dropCount), colors[WHITE]);
+    drawText(PANEL_X, 440, "Cars: " + Num2Str(carCount), colors[WHITE]);
+
+    if (hasPassenger) {
+        drawText(PANEL_X, 395, "Taxi: carrying 1", destinationColor);
+    } else {
+        drawText(PANEL_X, 395, "Taxi: empty", colors[SILVER]);
+    }
+    drawText(PANEL_X, 320, message, taxiYellow);
+
+    drawText(PANEL_X, 150, "Arrow keys: drive", colors[SILVER]);
+    drawText(PANEL_X, 120, "Space: pick up / drop", colors[SILVER]);
+    drawText(PANEL_X, 90, "Esc: quit to menu", colors[SILVER]);
+}
+
+void drawGame() {
+    drawBoard();
+    for (int i = 0; i < passengerCount; i++) {
+        drawPassenger(columnToX(passengers[i].col), rowToY(passengers[i].row));
+    }
+    for (int i = 0; i < carCount; i++) {
+        drawCar(cars[i].x, cars[i].y, CELL, cars[i].color, false);
+    }
+    drawCar(taxi.x, taxi.y, CELL, taxi.color, true);
+    drawPanel();
+}
+
+
 // ============================================================
 //  SetCanvasSize
 //
@@ -691,17 +875,6 @@ void SetCanvasSize(int width, int height) {
     glOrtho(0, width, 0, height, -1, 1);  // map pixels to screen coordinates
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
-}
-
-
-// ============================================================
-//  drawCar
-//
-//  Draws the player's car as a white square at (carX, carY).
-//  To change the car's appearance, modify what's inside here.
-// ============================================================
-void drawCar() {
-    DrawSquare(carX, carY, 20, colors[WHITE]);
 }
 
 
@@ -779,8 +952,8 @@ void GameDisplay() {
     DrawRoundRect(200, 100, 100,  50, colors[LIME_GREEN],        40);
     DrawRoundRect(350, 100, 100,  50, colors[LIME_GREEN],        20);
 
-    // Draw the player's car
-    drawCar();
+    // Draw the player's taxi
+    drawCar(carX, carY, 60, taxiYellow, true);
 
     // Show everything on screen (do not remove this line)
     glutSwapBuffers();
