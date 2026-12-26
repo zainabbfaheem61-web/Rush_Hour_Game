@@ -1,10 +1,5 @@
-<<<<<<< HEAD
-// Name:       SAHAR NAZ
-// Student ID: 260201091
-=======
 // Name:       ZAINAB FAHEEM
 // Student ID: 260201017
->>>>>>> a1dce6e30874a0e08a2fb2baf280c39e1b470604
 // Section:    B
 //
 // ============================================================
@@ -66,6 +61,7 @@ const int MAX_PASSENGERS  = 5;
 const int STARTING_CARS   = 4;
 const int TREE_COUNT      = 5;
 const int BOX_COUNT       = 5;
+const int BUILDING_CELLS  = 140;    // 35% of 400
 
 // speeds (pixels moved every tick)
 const int   TICK_MS       = 20;     // timer runs every 20 ms
@@ -116,30 +112,6 @@ float buildingColors[BUILDING_COLOR_COUNT][3] = {
     { 0.28, 0.55, 0.54 }
 };
 
-// the map, # is a building and . is road
-const string MAP[BOARD_SIZE] = {
-    "....................",
-    "....................",
-    "..###....###########",
-    ".......#............",
-    ".......#....#.....#.",
-    ".......#....#.....#.",
-    "..##.###....####..#.",
-    "...#.....#..#.....#.",
-    "...#........#.....#.",
-    ".........#..#.......",
-    ".......###..........",
-    ".....#..............",
-    ".....#.....#........",
-    "..##.#.....#..######",
-    "..##.#.#####..#.....",
-    "..##.#........#.....",
-    ".....#........#.....",
-    ".....#...#..........",
-    ".........#.......##.",
-    ".........#.........."
-};
-
 // used for the taxi and the other cars
 // row, col = the cell it is going to
 // x, y = where it is right now in pixels
@@ -183,6 +155,8 @@ bool arrowKeyWasUsed = false;           // did the taxi move for this key press 
 bool hasPassenger = false;
 int destinationRow = 0;
 int destinationCol = 0;
+
+int distances[BOARD_SIZE][BOARD_SIZE];  // filled by findDistances()
 
 // current game
 int screen = MENU;
@@ -232,6 +206,65 @@ int findPassengerAt(int row, int col) {
         }
     }
     return -1;
+}
+
+// road and no passenger standing on it
+// (moving cars are not checked here)
+bool isOpen(int row, int col) {
+    return isRoad(row, col) && findPassengerAt(row, col) == -1;
+}
+
+// Breadth first search (BFS).
+// Starts from one cell and spreads out, first the cells 1 move away, then
+// 2 moves and so on. Saves the number of moves in distances[][].
+// If a cell can't be reached it stays -1.
+void findDistances(int startRow, int startCol) {
+    for (int row = 0; row < BOARD_SIZE; row++) {
+        for (int col = 0; col < BOARD_SIZE; col++) {
+            distances[row][col] = -1;
+        }
+    }
+
+    int queueRow[BOARD_SIZE * BOARD_SIZE];
+    int queueCol[BOARD_SIZE * BOARD_SIZE];
+    int first = 0;      // front of the queue
+    int last = 0;       // end of the queue
+
+    distances[startRow][startCol] = 0;
+    queueRow[last] = startRow;
+    queueCol[last] = startCol;
+    last++;
+
+    while (first < last) {
+        int row = queueRow[first];
+        int col = queueCol[first];
+        first++;
+
+        for (int d = UP; d <= RIGHT; d++) {
+            int newRow = row + ROW_CHANGE[d];
+            int newCol = col + COL_CHANGE[d];
+            if (!isOpen(newRow, newCol) || distances[newRow][newCol] != -1) {
+                continue;       // blocked or already done
+            }
+            distances[newRow][newCol] = distances[row][col] + 1;
+            queueRow[last] = newRow;
+            queueCol[last] = newCol;
+            last++;
+        }
+    }
+}
+
+// checks that the taxi can get to every open cell
+bool everythingIsReachable() {
+    findDistances(taxi.row, taxi.col);
+    for (int row = 0; row < BOARD_SIZE; row++) {
+        for (int col = 0; col < BOARD_SIZE; col++) {
+            if (isOpen(row, col) && distances[row][col] == -1) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 int oppositeDirection(int direction) {
@@ -316,11 +349,11 @@ void addHighScore(string name, int newScore) {
 
 // ----- creating the board, passengers and cars -----
 
-// checks this cell and the 8 cells around it are all road
-bool hasRoadAround(int row, int col) {
-    for (int r = row - 1; r <= row + 1; r++) {
-        for (int c = col - 1; c <= col + 1; c++) {
-            if (!isRoad(r, c)) {
+// building can go here only if there is road all around it
+bool canPlaceBuilding(int top, int left, int height, int width) {
+    for (int row = top - 1; row <= top + height; row++) {
+        for (int col = left - 1; col <= left + width; col++) {
+            if (!isRoad(row, col)) {
                 return false;
             }
         }
@@ -328,35 +361,66 @@ bool hasRoadAround(int row, int col) {
     return true;
 }
 
-// puts trees or boxes on random cells
-// only where there is road all around, so they never block the way
+// Puts random buildings on the empty board.
+// They never touch each other or the edge, so no road gets closed off.
+// Returns false if we couldn't fill exactly 35%.
+bool placeBuildings() {
+    int cellsLeft = BUILDING_CELLS;
+    for (int tries = 0; tries < 2000 && cellsLeft > 0; tries++) {
+        int height = randomBetween(2, 5);
+        int width = randomBetween(2, 5);
+        int top = randomBetween(1, BOARD_SIZE - 2);
+        int left = randomBetween(1, BOARD_SIZE - 2);
+
+        if (height * width <= cellsLeft && canPlaceBuilding(top, left, height, width)) {
+            for (int row = top; row < top + height; row++) {
+                for (int col = left; col < left + width; col++) {
+                    board[row][col] = BUILDING;
+                }
+            }
+            cellsLeft -= height * width;
+        }
+    }
+    return cellsLeft == 0;
+}
+
+// puts trees or boxes on random road cells
+// but not where they block the way
 void placeObstacles(int type, int count) {
     int placed = 0;
-    int tries = 0;      // so the loop can't run forever
-    while (placed < count && tries < 5000) {
+    while (placed < count) {
         int row = randomBetween(0, BOARD_SIZE - 1);
         int col = randomBetween(0, BOARD_SIZE - 1);
-        if (hasRoadAround(row, col)) {
+        bool isTaxiCell = (row == taxi.row && col == taxi.col);
+        if (isRoad(row, col) && !isTaxiCell) {
             board[row][col] = type;
-            placed++;
+            if (everythingIsReachable()) {
+                placed++;
+            } else {
+                board[row][col] = ROAD;     // blocks the way, remove it
+            }
         }
-        tries++;
     }
 }
 
+// makes a new random board (place the taxi before calling this)
 void createBoard() {
     // 2D dynamic array, one pointer for each row
     board = new int*[BOARD_SIZE];
     for (int row = 0; row < BOARD_SIZE; row++) {
         board[row] = new int[BOARD_SIZE];
-        for (int col = 0; col < BOARD_SIZE; col++) {
-            if (MAP[row][col] == '#') {
-                board[row][col] = BUILDING;
-            } else {
+    }
+
+    // make everything road, then add buildings
+    // if we don't get exactly 35% clear it and try again
+    do {
+        for (int row = 0; row < BOARD_SIZE; row++) {
+            for (int col = 0; col < BOARD_SIZE; col++) {
                 board[row][col] = ROAD;
             }
         }
-    }
+    } while (!placeBuildings());
+
     placeObstacles(TREE, TREE_COUNT);
     placeObstacles(BOX, BOX_COUNT);
 }
@@ -389,13 +453,24 @@ void findFreeCell(int* row, int* col) {
     } while (!isCellFree(*row, *col));
 }
 
+// adds one passenger
+// the taxi can't drive through people so they must not block a road
 void addPassenger() {
-    if (passengerCount < MAX_PASSENGERS) {
+    if (passengerCount == MAX_PASSENGERS) {
+        return;
+    }
+    bool isGoodPlace = false;
+    while (!isGoodPlace) {
         int row, col;
         findFreeCell(&row, &col);
         passengers[passengerCount].row = row;
         passengers[passengerCount].col = col;
         passengerCount++;
+
+        isGoodPlace = everythingIsReachable();
+        if (!isGoodPlace) {
+            passengerCount--;       // bad place, try again
+        }
     }
 }
 
@@ -664,7 +739,6 @@ void handleSpacebar() {
 }
 
 
-<<<<<<< HEAD
 // ----- starting and finishing a game -----
 
 void startGame() {
@@ -744,8 +818,6 @@ void finishGame() {
 }
 
 
-=======
->>>>>>> a1dce6e30874a0e08a2fb2baf280c39e1b470604
 // ----- drawing -----
 
 void drawText(float x, float y, string text, float* color) {
@@ -935,7 +1007,6 @@ void drawGame() {
     drawPanel();
 }
 
-<<<<<<< HEAD
 // buildings and road behind the menus
 void drawSkyline() {
     for (int i = 0; i < 10; i++) {
@@ -1066,8 +1137,6 @@ int arrowKeyToDirection(int key) {
     return NO_DIRECTION;
 }
 
-=======
->>>>>>> a1dce6e30874a0e08a2fb2baf280c39e1b470604
 
 // ============================================================
 //  SetCanvasSize
@@ -1088,32 +1157,6 @@ void SetCanvasSize(int width, int height) {
 
 
 // ============================================================
-<<<<<<< HEAD
-=======
-//  moveDemoCar
-//
-//  Automatically bounces the car left and right across the
-//  screen to demonstrate the Timer function.
-//  This is just an example – you can replace it with your
-//  own movement logic.
-// ============================================================
-void moveDemoCar() {
-    if (movingLeft) {
-        carX -= 10;             // move left by 10 pixels
-        if (carX < 100) {
-            movingLeft = false; // reverse direction at the left edge
-        }
-    } else {
-        carX += 10;             // move right by 10 pixels
-        if (carX > 900) {
-            movingLeft = true;  // reverse direction at the right edge
-        }
-    }
-}
-
-
-// ============================================================
->>>>>>> a1dce6e30874a0e08a2fb2baf280c39e1b470604
 //  GameDisplay
 //
 //  This function is called automatically every frame to draw
@@ -1129,7 +1172,6 @@ void GameDisplay() {
     glClearColor(backgroundColor[0], backgroundColor[1], backgroundColor[2], 1.0);
     glClear(GL_COLOR_BUFFER_BIT);   // apply the background color
 
-<<<<<<< HEAD
     // --- Draw the screen we are on ---
     if (screen == MENU)             drawMenu();
     else if (screen == LEADERBOARD) drawLeaderboard();
@@ -1137,42 +1179,6 @@ void GameDisplay() {
     else if (screen == ENTER_NAME)  drawEnterName();
     else if (screen == PLAYING)     drawGame();
     else if (screen == GAME_OVER)   drawGameOver();
-=======
-    // --- Draw game objects ---
-
-    // A red square near the bottom center (x=400, y=20, size=40)
-    DrawSquare(400, 20, 40, colors[RED]);
-
-    // A green square in the middle area
-    DrawSquare(250, 250, 20, colors[GREEN]);
-
-    // Display the player's score in the top-left area
-    DrawString(50, 800, "Score = " + Num2Str(score), colors[MISTY_ROSE]);
-
-    // A triangle: three corner points, then a color
-    DrawTriangle(300, 450,   // vertex 1 (x1, y1)
-                 340, 450,   // vertex 2 (x2, y2)
-                 320, 490,   // vertex 3 (x3, y3)
-                 colors[MISTY_ROSE]);
-
-    // A vertical line from (550, 50) to (550, 480) with thickness 10
-    DrawLine(550, 50, 550, 480, 10, colors[MISTY_ROSE]);
-
-    // Three red circles in a row (like traffic lights or lives)
-    DrawCircle(50, 670, 10, colors[RED]);
-    DrawCircle(70, 670, 10, colors[RED]);
-    DrawCircle(90, 670, 10, colors[RED]);
-
-    // Some rounded rectangles – (x, y, width, height, color, corner_radius)
-    DrawRoundRect(500, 200,  50, 100, colors[DARK_SEA_GREEN],   70);
-    DrawRoundRect(100, 200, 100,  50, colors[DARK_OLIVE_GREEN],  20);
-    DrawRoundRect(100, 100,  50, 100, colors[DARK_OLIVE_GREEN],  30);
-    DrawRoundRect(200, 100, 100,  50, colors[LIME_GREEN],        40);
-    DrawRoundRect(350, 100, 100,  50, colors[LIME_GREEN],        20);
-
-    // Draw the player's taxi
-    drawCar(carX, carY, 60, taxiYellow, true);
->>>>>>> a1dce6e30874a0e08a2fb2baf280c39e1b470604
 
     // Show everything on screen (do not remove this line)
     glutSwapBuffers();
