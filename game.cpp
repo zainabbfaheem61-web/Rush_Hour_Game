@@ -1,5 +1,10 @@
+<<<<<<< HEAD
 // Name:       SAHAR NAZ
 // Student ID: 260201091
+=======
+// Name:       ZAINAB FAHEEM
+// Student ID: 260201017
+>>>>>>> a1dce6e30874a0e08a2fb2baf280c39e1b470604
 // Section:    B
 //
 // ============================================================
@@ -659,6 +664,7 @@ void handleSpacebar() {
 }
 
 
+<<<<<<< HEAD
 // ----- starting and finishing a game -----
 
 void startGame() {
@@ -738,6 +744,8 @@ void finishGame() {
 }
 
 
+=======
+>>>>>>> a1dce6e30874a0e08a2fb2baf280c39e1b470604
 // ----- drawing -----
 
 void drawText(float x, float y, string text, float* color) {
@@ -927,6 +935,7 @@ void drawGame() {
     drawPanel();
 }
 
+<<<<<<< HEAD
 // buildings and road behind the menus
 void drawSkyline() {
     for (int i = 0; i < 10; i++) {
@@ -1057,6 +1066,8 @@ int arrowKeyToDirection(int key) {
     return NO_DIRECTION;
 }
 
+=======
+>>>>>>> a1dce6e30874a0e08a2fb2baf280c39e1b470604
 
 // ============================================================
 //  SetCanvasSize
@@ -1077,6 +1088,32 @@ void SetCanvasSize(int width, int height) {
 
 
 // ============================================================
+<<<<<<< HEAD
+=======
+//  moveDemoCar
+//
+//  Automatically bounces the car left and right across the
+//  screen to demonstrate the Timer function.
+//  This is just an example – you can replace it with your
+//  own movement logic.
+// ============================================================
+void moveDemoCar() {
+    if (movingLeft) {
+        carX -= 10;             // move left by 10 pixels
+        if (carX < 100) {
+            movingLeft = false; // reverse direction at the left edge
+        }
+    } else {
+        carX += 10;             // move right by 10 pixels
+        if (carX > 900) {
+            movingLeft = true;  // reverse direction at the right edge
+        }
+    }
+}
+
+
+// ============================================================
+>>>>>>> a1dce6e30874a0e08a2fb2baf280c39e1b470604
 //  GameDisplay
 //
 //  This function is called automatically every frame to draw
@@ -1092,6 +1129,7 @@ void GameDisplay() {
     glClearColor(backgroundColor[0], backgroundColor[1], backgroundColor[2], 1.0);
     glClear(GL_COLOR_BUFFER_BIT);   // apply the background color
 
+<<<<<<< HEAD
     // --- Draw the screen we are on ---
     if (screen == MENU)             drawMenu();
     else if (screen == LEADERBOARD) drawLeaderboard();
@@ -1099,6 +1137,42 @@ void GameDisplay() {
     else if (screen == ENTER_NAME)  drawEnterName();
     else if (screen == PLAYING)     drawGame();
     else if (screen == GAME_OVER)   drawGameOver();
+=======
+    // --- Draw game objects ---
+
+    // A red square near the bottom center (x=400, y=20, size=40)
+    DrawSquare(400, 20, 40, colors[RED]);
+
+    // A green square in the middle area
+    DrawSquare(250, 250, 20, colors[GREEN]);
+
+    // Display the player's score in the top-left area
+    DrawString(50, 800, "Score = " + Num2Str(score), colors[MISTY_ROSE]);
+
+    // A triangle: three corner points, then a color
+    DrawTriangle(300, 450,   // vertex 1 (x1, y1)
+                 340, 450,   // vertex 2 (x2, y2)
+                 320, 490,   // vertex 3 (x3, y3)
+                 colors[MISTY_ROSE]);
+
+    // A vertical line from (550, 50) to (550, 480) with thickness 10
+    DrawLine(550, 50, 550, 480, 10, colors[MISTY_ROSE]);
+
+    // Three red circles in a row (like traffic lights or lives)
+    DrawCircle(50, 670, 10, colors[RED]);
+    DrawCircle(70, 670, 10, colors[RED]);
+    DrawCircle(90, 670, 10, colors[RED]);
+
+    // Some rounded rectangles – (x, y, width, height, color, corner_radius)
+    DrawRoundRect(500, 200,  50, 100, colors[DARK_SEA_GREEN],   70);
+    DrawRoundRect(100, 200, 100,  50, colors[DARK_OLIVE_GREEN],  20);
+    DrawRoundRect(100, 100,  50, 100, colors[DARK_OLIVE_GREEN],  30);
+    DrawRoundRect(200, 100, 100,  50, colors[LIME_GREEN],        40);
+    DrawRoundRect(350, 100, 100,  50, colors[LIME_GREEN],        20);
+
+    // Draw the player's taxi
+    drawCar(carX, carY, 60, taxiYellow, true);
+>>>>>>> a1dce6e30874a0e08a2fb2baf280c39e1b470604
 
     // Show everything on screen (do not remove this line)
     glutSwapBuffers();
