@@ -1,12 +1,6 @@
-<<<<<<< Updated upstream
 // Name:       SAHAR NAZ
 // Student ID: 260201091
 // Section:    B
-=======
-// Name:       ZAINAB FAHEEM
-// Student ID: 260201017
-// Section:    b
->>>>>>> Stashed changes
 //
 // ============================================================
 //  game.cpp  –  Rush Hour Game
@@ -163,17 +157,6 @@ struct Passenger {
 //  Variables declared here are accessible from every function.
 //  Think of them as the "memory" of your game.
 // ============================================================
-
-// Position of the player's car (x = horizontal, y = vertical).
-// (0, 0) is the bottom-left corner of the window.
-int carX = 400;
-int carY = 400;
-
-// Controls which direction the demo car is moving.
-// true  -> moving left
-// false -> moving right
-bool movingLeft = true;
-
 
 // dynamic arrays, made when a game starts and deleted when it ends
 int** board = NULL;             // board[row][col]
@@ -676,6 +659,405 @@ void handleSpacebar() {
 }
 
 
+// ----- starting and finishing a game -----
+
+void startGame() {
+    score = 0;
+    dropCount = 0;
+    hasPassenger = false;
+    wantedDirection = NO_DIRECTION;
+    arrowKeyIsDown = false;
+    arrowKeyWasUsed = false;
+    message = "Find a passenger!";
+    carSpeed = CAR_SPEED;
+
+    placeVehicle(&taxi, 0, 0);      // top left corner
+    createBoard();
+
+    if (taxiIsRed) {
+        taxi.color = taxiRed;
+        taxiSpeed = RED_SPEED;
+    } else {
+        taxi.color = taxiYellow;
+        taxiSpeed = YELLOW_SPEED;
+    }
+
+    carCount = 0;
+    for (int i = 0; i < STARTING_CARS; i++) {
+        addCar();
+    }
+
+    passengers = new Passenger[MAX_PASSENGERS];
+    passengerCount = 0;
+    int wanted = randomBetween(MIN_PASSENGERS, MAX_PASSENGERS);
+    for (int i = 0; i < wanted; i++) {
+        addPassenger();
+    }
+
+    startTime = glutGet(GLUT_ELAPSED_TIME);
+    secondsLeft = GAME_SECONDS;
+    screen = PLAYING;
+}
+
+// moves everything a little, called on every tick
+void updateGame() {
+    if (hasReachedCell(&taxi)) {
+        steerTaxi();
+    }
+    moveVehicle(&taxi, taxiSpeed);
+
+    for (int i = 0; i < carCount; i++) {
+        if (hasReachedCell(&cars[i])) {
+            steerCar(&cars[i]);
+        }
+        moveVehicle(&cars[i], carSpeed);
+        checkCrash(&cars[i]);
+        checkOvertake(&cars[i]);
+    }
+}
+
+// delete everything we made with new
+void freeGameMemory() {
+    for (int row = 0; row < BOARD_SIZE; row++) {
+        delete[] board[row];
+    }
+    delete[] board;
+    delete[] cars;
+    delete[] passengers;
+    board = NULL;
+    cars = NULL;
+    passengers = NULL;
+    carCount = 0;
+    passengerCount = 0;
+}
+
+void finishGame() {
+    addHighScore(playerName, score);
+    freeGameMemory();
+    screen = GAME_OVER;
+}
+
+
+// ----- drawing -----
+
+void drawText(float x, float y, string text, float* color) {
+    glColor3fv(color);      // color has to be set before the position
+    glRasterPos2f(x, y);
+    for (int i = 0; i < (int)text.length(); i++) {
+        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, text[i]);
+    }
+}
+
+// text in the middle of the window
+void drawCenteredText(float y, string text, float* color) {
+    int width = 0;
+    for (int i = 0; i < (int)text.length(); i++) {
+        width += glutBitmapWidth(GLUT_BITMAP_HELVETICA_18, text[i]);
+    }
+    drawText((WINDOW_WIDTH - width) / 2, y, text, color);
+}
+
+// big heading in the middle
+// this font is very big so we make it smaller with glScalef
+void drawTitle(float y, string text, float* color) {
+    const float SCALE = 0.5;
+    int width = 0;
+    for (int i = 0; i < (int)text.length(); i++) {
+        width += glutStrokeWidth(GLUT_STROKE_ROMAN, text[i]);
+    }
+
+    glColor3fv(color);
+    glLineWidth(6);
+    glPushMatrix();
+    glTranslatef((WINDOW_WIDTH - width * SCALE) / 2, y, 0);
+    glScalef(SCALE, SCALE, 1);
+    for (int i = 0; i < (int)text.length(); i++) {
+        glutStrokeCharacter(GLUT_STROKE_ROMAN, text[i]);
+    }
+    glPopMatrix();
+}
+
+// x, y is the bottom left corner
+// everything is multiplied by size so we can use it for big and small cars
+void drawCar(float x, float y, float size, float* color, bool isTaxi) {
+    // body and roof
+    DrawRectangle(x + size * 0.06, y + size * 0.22, size * 0.90, size * 0.32, color);
+    DrawRectangle(x + size * 0.24, y + size * 0.50, size * 0.54, size * 0.28, color);
+
+    // windows
+    DrawRectangle(x + size * 0.30, y + size * 0.53, size * 0.20, size * 0.19, glassColor);
+    DrawRectangle(x + size * 0.55, y + size * 0.53, size * 0.20, size * 0.19, glassColor);
+
+    // wheels
+    DrawCircle(x + size * 0.27, y + size * 0.22, size * 0.13, colors[BLACK]);
+    DrawCircle(x + size * 0.75, y + size * 0.22, size * 0.13, colors[BLACK]);
+    DrawCircle(x + size * 0.27, y + size * 0.22, size * 0.06, colors[SILVER]);
+    DrawCircle(x + size * 0.75, y + size * 0.22, size * 0.06, colors[SILVER]);
+
+    // taxi sign on the roof and the black and white stripe
+    if (isTaxi) {
+        DrawRectangle(x + size * 0.38, y + size * 0.78, size * 0.28, size * 0.16, colors[WHITE]);
+        for (int i = 0; i < 6; i++) {
+            float* squareColor = colors[WHITE];
+            if (i % 2 == 0) {
+                squareColor = colors[BLACK];
+            }
+            DrawRectangle(x + size * (0.12 + i * 0.13), y + size * 0.38, size * 0.13, size * 0.10, squareColor);
+        }
+    }
+}
+
+// stick figure
+void drawPassenger(float x, float y) {
+    float middle = x + CELL / 2;
+    DrawCircle(middle, y + 25, 5, colors[BISQUE]);                      // head
+    DrawLine(middle, y + 20, middle, y + 10, 3, colors[WHITE]);         // body
+    DrawLine(middle - 7, y + 17, middle + 7, y + 17, 3, colors[WHITE]); // arms
+    DrawLine(middle, y + 10, middle - 6, y + 2, 3, colors[WHITE]);      // legs
+    DrawLine(middle, y + 10, middle + 6, y + 2, 3, colors[WHITE]);
+}
+
+void drawTree(float x, float y) {
+    DrawRectangle(x + 13, y + 2, 7, 12, colors[SADDLE_BROWN]);
+    DrawCircle(x + 10, y + 16, 7, treeColor);
+    DrawCircle(x + 22, y + 16, 7, treeColor);
+    DrawCircle(x + 16, y + 23, 8, treeColor);
+}
+
+void drawBox(float x, float y) {
+    DrawRectangle(x + 5, y + 4, 23, 23, colors[PERU]);
+    DrawRectangle(x + 14, y + 4, 5, 23, colors[BURLY_WOOD]);
+    DrawLine(x + 5, y + 20, x + 27, y + 20, 2, colors[SADDLE_BROWN]);
+}
+
+// building with 4 small windows
+// row and col decide the color and which lights are on
+void drawBuilding(int row, int col) {
+    float x = columnToX(col);
+    float y = rowToY(row);
+    // +1 because DrawRectangle leaves a small gap
+    DrawRectangle(x, y, CELL + 1, CELL + 1, buildingColors[(row / 3 + col / 4) % BUILDING_COLOR_COUNT]);
+    for (int i = 0; i < 4; i++) {
+        float* color = windowColor;
+        if ((row * 3 + col * 5 + i) % 3 == 0) {
+            color = colors[BLACK];      // light off
+        }
+        DrawRectangle(x + 6 + (i % 2) * 13, y + 6 + (i / 2) * 13, 8, 8, color);
+    }
+}
+
+void drawBoard() {
+    DrawRectangle(BOARD_X, BOARD_Y, BOARD_SIZE * CELL + 1, BOARD_SIZE * CELL + 1, roadColor);
+    for (int i = 0; i <= BOARD_SIZE; i++) {
+        int distance = i * CELL;
+        DrawLine(BOARD_X + distance, BOARD_Y, BOARD_X + distance, BOARD_Y + BOARD_SIZE * CELL, 1, roadLineColor);
+        DrawLine(BOARD_X, BOARD_Y + distance, BOARD_X + BOARD_SIZE * CELL, BOARD_Y + distance, 1, roadLineColor);
+    }
+
+    if (hasPassenger) {
+        float x = columnToX(destinationCol);
+        float y = rowToY(destinationRow);
+        DrawRectangle(x, y, CELL + 1, CELL + 1, destinationColor);
+        DrawLine(x + 10, y + 5, x + 10, y + 27, 2, colors[WHITE]);      // flag
+        DrawTriangle(x + 10, y + 27, x + 10, y + 16, x + 24, y + 21, colors[WHITE]);
+    }
+
+    for (int row = 0; row < BOARD_SIZE; row++) {
+        for (int col = 0; col < BOARD_SIZE; col++) {
+            if (board[row][col] == BUILDING) {
+                drawBuilding(row, col);
+            } else if (board[row][col] == TREE) {
+                drawTree(columnToX(col), rowToY(row));
+            } else if (board[row][col] == BOX) {
+                drawBox(columnToX(col), rowToY(row));
+            }
+        }
+    }
+}
+
+// info on the right side
+void drawPanel() {
+    drawText(PANEL_X, 635, "RUSH HOUR", taxiYellow);
+    drawText(PANEL_X, 600, "Driver: " + playerName, colors[WHITE]);
+
+    // time like 2:05
+    string seconds = Num2Str(secondsLeft % 60);
+    if (secondsLeft % 60 < 10) {
+        seconds = "0" + seconds;
+    }
+    float* timeColor = colors[WHITE];
+    if (secondsLeft <= 20) {
+        timeColor = colors[TOMATO];
+    }
+    drawText(PANEL_X, 560, "Time left: " + Num2Str(secondsLeft / 60) + ":" + seconds, timeColor);
+    drawText(PANEL_X, 530, "Score: " + Num2Str(score) + " / " + Num2Str(WINNING_SCORE), colors[WHITE]);
+
+    // score bar, full at 100 points
+    int barWidth = 200 * score / WINNING_SCORE;
+    barWidth = max(0, min(200, barWidth));
+    DrawRectangle(PANEL_X, 505, 200, 14, roadColor);
+    if (barWidth > 0) {
+        DrawRectangle(PANEL_X, 505, barWidth, 14, destinationColor);
+    }
+
+    drawText(PANEL_X, 470, "Drop-offs: " + Num2Str(dropCount), colors[WHITE]);
+    drawText(PANEL_X, 440, "Cars: " + Num2Str(carCount), colors[WHITE]);
+
+    if (hasPassenger) {
+        drawText(PANEL_X, 395, "Taxi: carrying 1", destinationColor);
+    } else {
+        drawText(PANEL_X, 395, "Taxi: empty", colors[SILVER]);
+    }
+    drawText(PANEL_X, 320, message, taxiYellow);
+
+    drawText(PANEL_X, 150, "Arrow keys: drive", colors[SILVER]);
+    drawText(PANEL_X, 120, "Space: pick up / drop", colors[SILVER]);
+    drawText(PANEL_X, 90, "Esc: quit to menu", colors[SILVER]);
+}
+
+void drawGame() {
+    drawBoard();
+    for (int i = 0; i < passengerCount; i++) {
+        drawPassenger(columnToX(passengers[i].col), rowToY(passengers[i].row));
+    }
+    for (int i = 0; i < carCount; i++) {
+        drawCar(cars[i].x, cars[i].y, CELL, cars[i].color, false);
+    }
+    drawCar(taxi.x, taxi.y, CELL, taxi.color, true);
+    drawPanel();
+}
+
+// buildings and road behind the menus
+void drawSkyline() {
+    for (int i = 0; i < 10; i++) {
+        int x = i * 90;
+        int height = 90 + (i * 53) % 100;       // so the heights are different
+        DrawRectangle(x, 60, 86, height, buildingColors[i % BUILDING_COLOR_COUNT]);
+        for (int y = 75; y < height + 40; y += 25) {
+            for (int j = 0; j < 3; j++) {
+                if ((i + j + y) % 4 != 0) {
+                    DrawRectangle(x + 12 + j * 24, y, 13, 14, windowColor);
+                }
+            }
+        }
+    }
+    DrawRectangle(0, 0, WINDOW_WIDTH + 1, 60, roadColor);
+    for (int x = 10; x < WINDOW_WIDTH; x += 60) {
+        DrawRectangle(x, 28, 30, 4, colors[WHITE]);
+    }
+}
+
+void drawMenu() {
+    drawSkyline();
+    drawCar(300, 20, 90, taxiYellow, true);
+    drawCar(520, 20, 90, taxiRed, true);
+    drawTitle(530, "RUSH HOUR", taxiYellow);
+    drawCenteredText(485, "Score 100 points in 3 minutes to win", colors[WHITE]);
+    drawCenteredText(410, "1  -  Play", colors[WHITE]);
+    drawCenteredText(375, "2  -  Leaderboard", colors[WHITE]);
+    drawCenteredText(340, "Esc  -  Exit", colors[WHITE]);
+}
+
+// shows the top 5, y is where the list starts
+void drawHighScores(float y) {
+    if (highScoreNames[0] == "") {
+        drawCenteredText(y, "No scores yet. Be the first!", colors[SILVER]);
+    }
+    for (int i = 0; i < HIGH_SCORE_COUNT; i++) {
+        if (highScoreNames[i] != "") {
+            drawText(320, y - i * 32, Num2Str(i + 1) + ".  " + highScoreNames[i], colors[WHITE]);
+            drawText(550, y - i * 32, Num2Str(highScores[i]), taxiYellow);
+        }
+    }
+}
+
+void drawLeaderboard() {
+    drawSkyline();
+    drawTitle(530, "TOP 5", taxiYellow);
+    drawHighScores(460);
+    drawCenteredText(270, "Press Esc to go back", colors[SILVER]);
+}
+
+void drawChooseTaxi() {
+    drawSkyline();
+    drawTitle(530, "YOUR TAXI", taxiYellow);
+    drawCar(200, 340, 140, taxiYellow, true);
+    drawCar(560, 340, 140, taxiRed, true);
+    drawText(205, 320, "1  -  Yellow (faster)", colors[WHITE]);
+    drawText(570, 320, "2  -  Red (slower)", colors[WHITE]);
+    drawCenteredText(270, "3  -  Choose for me", colors[WHITE]);
+}
+
+void drawEnterName() {
+    drawSkyline();
+    drawTitle(530, "YOUR NAME", taxiYellow);
+    drawCar(380, 370, 140, taxi.color, true);
+    drawCenteredText(335, playerName + "_", colors[WHITE]);
+    drawCenteredText(270, "Type your name and press Enter", colors[SILVER]);
+}
+
+void drawGameOver() {
+    drawSkyline();
+    if (score >= WINNING_SCORE) {
+        drawTitle(560, "YOU WIN!", destinationColor);
+    } else {
+        drawTitle(560, "TIME'S UP!", colors[TOMATO]);
+    }
+    drawCenteredText(515, playerName + ", you scored " + Num2Str(score) + " points", colors[WHITE]);
+    drawHighScores(460);
+    drawCenteredText(270, "Press Enter for the menu", colors[SILVER]);
+}
+
+
+// ----- keyboard helper functions -----
+
+void chooseTaxi(bool isRed) {
+    taxiIsRed = isRed;
+    if (isRed) {
+        taxi.color = taxiRed;
+    } else {
+        taxi.color = taxiYellow;
+    }
+    playerName = "";
+    screen = ENTER_NAME;
+}
+
+void typeName(unsigned char key) {
+    int length = playerName.length();
+    if (key == 13) {                                // Enter
+        if (length > 0) {
+            startGame();
+        }
+    } else if (key == 8 || key == 127) {            // Backspace
+        if (length > 0) {
+            playerName = playerName.substr(0, length - 1);
+        }
+    } else if (key == ' ' && length == 0) {
+        return;                                     // no spaces at the start
+    } else if (key >= 32 && key <= 126 && length < MAX_NAME_LENGTH) {
+        playerName += key;
+    }
+}
+
+void goBack() {
+    if (screen == MENU) {
+        exit(0);
+    }
+    if (screen == PLAYING) {
+        freeGameMemory();       // score is not saved if you quit
+    }
+    screen = MENU;
+}
+
+int arrowKeyToDirection(int key) {
+    if (key == GLUT_KEY_UP)    return UP;
+    if (key == GLUT_KEY_DOWN)  return DOWN;
+    if (key == GLUT_KEY_LEFT)  return LEFT;
+    if (key == GLUT_KEY_RIGHT) return RIGHT;
+    return NO_DIRECTION;
+}
+
+
 // ============================================================
 //  SetCanvasSize
 //
@@ -695,40 +1077,6 @@ void SetCanvasSize(int width, int height) {
 
 
 // ============================================================
-//  drawCar
-//
-//  Draws the player's car as a white square at (carX, carY).
-//  To change the car's appearance, modify what's inside here.
-// ============================================================
-void drawCar() {
-    DrawSquare(carX, carY, 20, colors[WHITE]);
-}
-
-
-// ============================================================
-//  moveDemoCar
-//
-//  Automatically bounces the car left and right across the
-//  screen to demonstrate the Timer function.
-//  This is just an example – you can replace it with your
-//  own movement logic.
-// ============================================================
-void moveDemoCar() {
-    if (movingLeft) {
-        carX -= 10;             // move left by 10 pixels
-        if (carX < 100) {
-            movingLeft = false; // reverse direction at the left edge
-        }
-    } else {
-        carX += 10;             // move right by 10 pixels
-        if (carX > 900) {
-            movingLeft = true;  // reverse direction at the right edge
-        }
-    }
-}
-
-
-// ============================================================
 //  GameDisplay
 //
 //  This function is called automatically every frame to draw
@@ -736,51 +1084,21 @@ void moveDemoCar() {
 //
 //  ORDER MATTERS: things drawn later appear on top of things
 //  drawn earlier (like layers of paper).
-//
-//  To add new objects, call drawing functions from util.h here.
 // ============================================================
 void GameDisplay() {
 
     // --- Set background color (Red, Green, Blue, Alpha) ---
     // All values are between 0.0 (dark) and 1.0 (bright).
-    // Currently set to solid black.
-    glClearColor(0.0, 0.0, 0.0, 1.0);
+    glClearColor(backgroundColor[0], backgroundColor[1], backgroundColor[2], 1.0);
     glClear(GL_COLOR_BUFFER_BIT);   // apply the background color
 
-    // --- Draw game objects ---
-
-    // A red square near the bottom center (x=400, y=20, size=40)
-    DrawSquare(400, 20, 40, colors[RED]);
-
-    // A green square in the middle area
-    DrawSquare(250, 250, 20, colors[GREEN]);
-
-    // Display the player's score in the top-left area
-    DrawString(50, 800, "Score = " + Num2Str(score), colors[MISTY_ROSE]);
-
-    // A triangle: three corner points, then a color
-    DrawTriangle(300, 450,   // vertex 1 (x1, y1)
-                 340, 450,   // vertex 2 (x2, y2)
-                 320, 490,   // vertex 3 (x3, y3)
-                 colors[MISTY_ROSE]);
-
-    // A vertical line from (550, 50) to (550, 480) with thickness 10
-    DrawLine(550, 50, 550, 480, 10, colors[MISTY_ROSE]);
-
-    // Three red circles in a row (like traffic lights or lives)
-    DrawCircle(50, 670, 10, colors[RED]);
-    DrawCircle(70, 670, 10, colors[RED]);
-    DrawCircle(90, 670, 10, colors[RED]);
-
-    // Some rounded rectangles – (x, y, width, height, color, corner_radius)
-    DrawRoundRect(500, 200,  50, 100, colors[DARK_SEA_GREEN],   70);
-    DrawRoundRect(100, 200, 100,  50, colors[DARK_OLIVE_GREEN],  20);
-    DrawRoundRect(100, 100,  50, 100, colors[DARK_OLIVE_GREEN],  30);
-    DrawRoundRect(200, 100, 100,  50, colors[LIME_GREEN],        40);
-    DrawRoundRect(350, 100, 100,  50, colors[LIME_GREEN],        20);
-
-    // Draw the player's car
-    drawCar();
+    // --- Draw the screen we are on ---
+    if (screen == MENU)             drawMenu();
+    else if (screen == LEADERBOARD) drawLeaderboard();
+    else if (screen == CHOOSE_TAXI) drawChooseTaxi();
+    else if (screen == ENTER_NAME)  drawEnterName();
+    else if (screen == PLAYING)     drawGame();
+    else if (screen == GAME_OVER)   drawGameOver();
 
     // Show everything on screen (do not remove this line)
     glutSwapBuffers();
@@ -797,21 +1115,25 @@ void GameDisplay() {
 //  x, y -> mouse position when the key was pressed (pixels)
 // ============================================================
 void NonPrintableKeys(int key, int x, int y) {
+    int direction = arrowKeyToDirection(key);
+    if (screen == PLAYING && direction != NO_DIRECTION) {
+        wantedDirection = direction;
+        arrowKeyIsDown = true;
+        arrowKeyWasUsed = false;
+    }
+}
 
-    if (key == GLUT_KEY_LEFT) {
-        carX -= 10;         // move car left
-    }
-    else if (key == GLUT_KEY_RIGHT) {
-        carX += 10;         // move car right
-    }
-    else if (key == GLUT_KEY_UP) {
-        carY += 10;         // move car up
-    }
-    else if (key == GLUT_KEY_DOWN) {
-        carY -= 10;         // move car down
-    }
 
-    glutPostRedisplay();    // redraw the screen after the key press
+// arrow key released
+void arrowReleased(int key, int x, int y) {
+    if (arrowKeyToDirection(key) == wantedDirection) {
+        arrowKeyIsDown = false;
+        // if it was a very quick tap the taxi hasn't moved yet, so keep the
+        // direction and steerTaxi() will still move it one cell
+        if (arrowKeyWasUsed) {
+            wantedDirection = NO_DIRECTION;
+        }
+    }
 }
 
 
@@ -825,99 +1147,51 @@ void NonPrintableKeys(int key, int x, int y) {
 //  x, y -> mouse position when the key was pressed (pixels)
 // ============================================================
 void PrintableKeys(unsigned char key, int x, int y) {
-
-    // Press Escape (ASCII 27) to close the game
-    if (key == 27) {
-        exit(0);
+    if (key == KEY_ESC) {
+        goBack();
+    } else if (screen == MENU) {
+        if (key == '1') screen = CHOOSE_TAXI;
+        if (key == '2') screen = LEADERBOARD;
+    } else if (screen == CHOOSE_TAXI) {
+        if (key == '1') chooseTaxi(false);
+        if (key == '2') chooseTaxi(true);
+        if (key == '3') chooseTaxi(randomBetween(0, 1) == 1);
+    } else if (screen == ENTER_NAME) {
+        typeName(key);
+    } else if (screen == PLAYING) {
+        if (key == ' ') handleSpacebar();
+    } else if (screen == GAME_OVER) {
+        if (key == 13) screen = MENU;
     }
-
-    // Press 'b' or 'B' to place a bomb (placeholder – add your logic here)
-    if (key == 'b' || key == 'B') {
-        cout << "Bomb placed at (" << carX << ", " << carY << ")" << endl;
-    }
-
-    glutPostRedisplay();    // redraw the screen after the key press
 }
 
 
 // ============================================================
 //  Timer
 //
-//  Called automatically at a regular interval (every 100 ms
-//  by default, which is about 10 times per second).
+//  Called automatically every 20 ms, which is about 50 times
+//  per second.
 //
-//  Use this function to:
-//    - Move objects automatically
-//    - Check for collisions
-//    - Update the score
-//    - Spawn enemies
+//  Moves everything and checks if the time is over.
 //
 //  Do NOT remove the glutTimerFunc call at the bottom –
 //  it schedules the next Timer call.
 // ============================================================
 void Timer(int unused) {
+    if (screen == PLAYING) {
+        updateGame();
 
-    // Move the demo car back and forth automatically
-    moveDemoCar();
+        int secondsPlayed = (glutGet(GLUT_ELAPSED_TIME) - startTime) / 1000;
+        secondsLeft = GAME_SECONDS - secondsPlayed;
+        if (secondsLeft <= 0) {
+            finishGame();
+        }
+    }
 
-    // Schedule the next Timer call (100 ms = 0.1 seconds from now)
-    glutTimerFunc(100, Timer, 0);
+    // Schedule the next Timer call (20 ms from now)
+    glutTimerFunc(TICK_MS, Timer, 0);
 
     glutPostRedisplay();    // redraw the screen after each timer tick
-}
-
-
-// ============================================================
-//  MouseMoved
-//
-//  Called automatically when the mouse moves inside the window
-//  WITHOUT any button being held down.
-//
-//  x, y -> current mouse position in window pixels
-//  Note: y = 0 is the TOP of the window (opposite of drawing coords)
-// ============================================================
-void MouseMoved(int x, int y) {
-    // Uncomment the line below to print mouse position to the terminal:
-    // cout << "Mouse at (" << x << ", " << y << ")" << endl;
-    glutPostRedisplay();
-}
-
-
-// ============================================================
-//  MousePressedAndMoved
-//
-//  Called automatically when the mouse moves inside the window
-//  WITH a button held down (i.e. click-and-drag).
-//
-//  x, y -> current mouse position in window pixels
-// ============================================================
-void MousePressedAndMoved(int x, int y) {
-    // Uncomment the line below to print mouse position to the terminal:
-    // cout << "Dragging at (" << x << ", " << y << ")" << endl;
-    glutPostRedisplay();
-}
-
-
-// ============================================================
-//  MouseClicked
-//
-//  Called automatically when a mouse button is pressed or
-//  released inside the game window.
-//
-//  button -> which button: GLUT_LEFT_BUTTON or GLUT_RIGHT_BUTTON
-//  state  -> GLUT_DOWN (pressed) or GLUT_UP (released)
-//  x, y   -> mouse position when the click happened (pixels)
-// ============================================================
-void MouseClicked(int button, int state, int x, int y) {
-
-    if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN) {
-        cout << "Left click at (" << x << ", " << y << ")" << endl;
-    }
-    else if (button == GLUT_RIGHT_BUTTON && state == GLUT_DOWN) {
-        cout << "Right click at (" << x << ", " << y << ")" << endl;
-    }
-
-    glutPostRedisplay();
 }
 
 
@@ -927,32 +1201,27 @@ void MouseClicked(int button, int state, int x, int y) {
 //  This is where the program starts.
 //  It sets up the window and registers all the callback
 //  functions above so the library knows which function to call
-//  for drawing, key presses, mouse events, and the timer.
-//
-//  You generally do NOT need to change this function.
+//  for drawing, key presses and the timer.
 // ============================================================
 int main(int argc, char* argv[]) {
 
-    int windowWidth  = 1020;
-    int windowHeight = 840;
-
     InitRandomizer();                              // seed the random number generator
+    loadHighScores();
 
     glutInit(&argc, argv);                         // initialize the graphics library
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);  // use double-buffering for smooth animation
-    glutInitWindowPosition(50, 50);                // position of the window on screen
-    glutInitWindowSize(windowWidth, windowHeight); // size of the window in pixels
+    glutInitWindowPosition(50, 20);                // position of the window on screen
+    glutInitWindowSize(WINDOW_WIDTH, WINDOW_HEIGHT); // size of the window in pixels
     glutCreateWindow("Rush Hour - Department of Computing"); // window title bar text
-    SetCanvasSize(windowWidth, windowHeight);      // set up the coordinate system
+    SetCanvasSize(WINDOW_WIDTH, WINDOW_HEIGHT);    // set up the coordinate system
 
     // Tell the library which functions to call for each event:
     glutDisplayFunc(GameDisplay);           // draw the scene
     glutSpecialFunc(NonPrintableKeys);      // arrow keys, F-keys, etc.
+    glutSpecialUpFunc(arrowReleased);       // arrow key released
+    glutIgnoreKeyRepeat(1);                 // holding a key counts as one press
     glutKeyboardFunc(PrintableKeys);        // letters, numbers, Escape, etc.
-    glutMouseFunc(MouseClicked);            // mouse button clicks
-    glutPassiveMotionFunc(MouseMoved);      // mouse movement (no button held)
-    glutMotionFunc(MousePressedAndMoved);   // mouse movement (button held down)
-    glutTimerFunc(100, Timer, 0);           // start the timer (fires every 100 ms)
+    glutTimerFunc(TICK_MS, Timer, 0);       // start the timer (fires every 20 ms)
 
     // Hand control to the library – it will call our functions as needed.
     // This line never returns.
